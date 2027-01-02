@@ -19,7 +19,7 @@ use maki_config::providers::{base_url_env_var, builtin_provider};
 use maki_config::{PROVIDER_BUILTINS, PluginsConfig};
 use maki_lua::PluginHost;
 use maki_lua::test_support::runtime;
-use maki_providers::model::FastSupport;
+use maki_providers::model::{FastSupport, ModelPricing, TokenUsage};
 use maki_providers::plugin;
 use maki_providers::provider::Provider;
 use maki_providers::test_support::{Canned, isolated_home, serve};
@@ -220,6 +220,25 @@ fn stream_with_fast(provider: &dyn Provider, model: &Model, fast: bool) {
             None,
         ))
         .expect(STREAM_FAILED);
+}
+
+#[test]
+fn synthetic_fast_keeps_standard_token_pricing() {
+    let _state = isolated_home();
+    let _host = load_bundled(SYNTHETIC);
+    let mut model = synthetic_model(SYNTHETIC_MODEL);
+    model.pricing = ModelPricing::per_million(0.60, 1.20, 0.0, 0.03);
+    let usage = TokenUsage {
+        input: 1_000_000,
+        output: 1_000_000,
+        cache_creation: 1_000_000,
+        cache_read: 1_000_000,
+        ..Default::default()
+    };
+    let standard = model.list_cost(&usage, false).expect("priced model");
+    // Synthetic fast changes speed and rate-limit consumption, not the
+    // per-token price quoted by the provider.
+    assert_eq!(model.list_cost(&usage, true), Some(standard));
 }
 
 #[test]
